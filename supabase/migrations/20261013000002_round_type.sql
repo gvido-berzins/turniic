@@ -3,5 +3,5 @@
 --   multiplier -> total * points
 --   divider    -> total / points
 ALTER TABLE rounds
-  ADD COLUMN round_type TEXT NOT NULL DEFAULT 'normal'
+  ADD COLUMN IF NOT EXISTS round_type TEXT NOT NULL DEFAULT 'normal'
   CHECK (round_type IN ('normal', 'multiplier', 'divider'));
