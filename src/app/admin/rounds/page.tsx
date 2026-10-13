@@ -5,13 +5,15 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { roundSchema, type Round } from '@/lib/schemas'
 import { z } from 'zod'
+import { RoundTypePicker } from '@/components/RoundTypePicker'
+import { roundTypeSymbol, type RoundType } from '@/lib/points'
 
 export default function RoundsAdmin() {
   const [rounds, setRounds] = useState<Round[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingRound, setEditingRound] = useState<Round | null>(null)
-  const [formData, setFormData] = useState({ name: '', round_number: 1 })
+  const [formData, setFormData] = useState<{ name: string; round_number: number; round_type: RoundType }>({ name: '', round_number: 1, round_type: 'normal' })
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const supabase = createClient()
@@ -41,7 +43,8 @@ export default function RoundsAdmin() {
     setEditingRound(round || null)
     setFormData({ 
       name: round?.name || '', 
-      round_number: round?.round_number || (rounds.length > 0 ? Math.max(...rounds.map(r => r.round_number)) + 1 : 1)
+      round_number: round?.round_number || (rounds.length > 0 ? Math.max(...rounds.map(r => r.round_number)) + 1 : 1),
+      round_type: round?.round_type ?? 'normal',
     })
     setShowForm(true)
     setErrors([])
@@ -50,7 +53,7 @@ export default function RoundsAdmin() {
   function closeForm() {
     setShowForm(false)
     setEditingRound(null)
-    setFormData({ name: '', round_number: 1 })
+    setFormData({ name: '', round_number: 1, round_type: 'normal' })
     setErrors([])
   }
 
@@ -170,6 +173,9 @@ export default function RoundsAdmin() {
                 <span className="text-black font-medium text-lg">
                   {round.name || `Raunds ${round.round_number}`}
                 </span>
+                {round.round_type && round.round_type !== 'normal' && (
+                  <span className="text-red-600 font-bold text-lg">{roundTypeSymbol(round.round_type)}</span>
+                )}
               </div>
               <div className="flex gap-2" onClick={(e) => e.preventDefault()}>
                 <button
@@ -234,6 +240,11 @@ export default function RoundsAdmin() {
                   required
                 />
               </div>
+
+              <RoundTypePicker
+                value={formData.round_type}
+                onChange={(round_type) => setFormData({ ...formData, round_type })}
+              />
 
               <div className="mb-4">
                 <label htmlFor="name" className="block text-black font-medium mb-2">

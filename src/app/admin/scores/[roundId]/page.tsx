@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { scoreSchema, type Participant, type Round, type Score } from '@/lib/schemas'
 import { z } from 'zod'
+import { computeTotal, parsePoints, roundTypeSymbol, type RoundType } from '@/lib/points'
 
 type ScoreEntry = {
   participant: Participant
@@ -19,6 +20,8 @@ export default function ScoresAdmin() {
   const roundId = params.roundId as string
   const [round, setRound] = useState<(Round & { leaderboard_id?: string }) | null>(null)
   const [scoreEntries, setScoreEntries] = useState<ScoreEntry[]>([])
+  // Raw input text per participant, so partial decimals ("1.", "2,") survive re-render
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
@@ -65,23 +68,32 @@ export default function ScoresAdmin() {
     return () => clearInterval(interval)
   }, [autoRefresh, hasChanges, roundId])
 
-  async function buildEntries(
-    participants: Participant[],
-    scores: Array<{ participant_id: string; round_id: string; points: number }>,
-    allScores: Array<{ participant_id: string; points: number }>
-  ): Promise<ScoreEntry[]> {
-    const totalsByParticipant = new Map<string, number>()
-    for (const s of allScores) {
-      totalsByParticipant.set(s.participant_id, (totalsByParticipant.get(s.participant_id) || 0) + s.points)
-    }
+  async function loadEntries(leaderboardId: string, roundType: RoundType | undefined): Promise<ScoreEntry[]> {
+    const [participantsResult, roundsResult] = await Promise.all([
+      supabase.from('participants').select('*').eq('leaderboard_id', leaderboardId).order('name'),
+      supabase.from('rounds').select('id, round_number, round_type').eq('leaderboard_id', leaderboardId)
+    ])
+    const participants: Participant[] = participantsResult.data || []
+    const leaderboardRounds = roundsResult.data || []
+
+    const scoresResult = await supabase
+      .from('scores')
+      .select('participant_id, round_id, points')
+      .in('round_id', leaderboardRounds.map(r => r.id))
+    const allScores: Array<{ participant_id: string; round_id: string; points: number }> = scoresResult.data || []
+
+    // In multiplier/divider rounds 1 is the neutral value, so default to it —
+    // saving writes every row, and a default 0 would wipe untouched totals.
+    const defaultPoints = roundType === 'multiplier' || roundType === 'divider' ? 1 : 0
 
     const entries = participants.map(participant => {
-      const existingScore = scores.find(s => s.participant_id === participant.id)
+      const participantScores = allScores.filter(s => s.participant_id === participant.id)
+      const existingScore = participantScores.find(s => s.round_id === roundId)
       return {
         participant,
         score: existingScore || null,
-        points: existingScore?.points ?? 0,
-        totalPoints: totalsByParticipant.get(participant.id!) ?? 0
+        points: existingScore?.points ?? defaultPoints,
+        totalPoints: computeTotal(leaderboardRounds, participantScores)
       }
     })
 
@@ -106,22 +118,11 @@ export default function ScoresAdmin() {
         return
       }
 
-      const leaderboardId = roundResult.data.leaderboard_id
-
-      const [participantsResult, scoresResult, allScoresResult] = await Promise.all([
-        supabase.from('participants').select('*').eq('leaderboard_id', leaderboardId).order('name'),
-        supabase.from('scores').select('participant_id, round_id, points').eq('round_id', roundId),
-        supabase.from('scores').select('participant_id, points')
-      ])
-
-      const entries = await buildEntries(
-        participantsResult.data || [],
-        scoresResult.data || [],
-        allScoresResult.data || []
-      )
+      const entries = await loadEntries(roundResult.data.leaderboard_id, roundResult.data.round_type)
 
       setRound(roundResult.data)
       setScoreEntries(entries)
+      setDrafts({})
       setLastRefresh(new Date())
     } catch (error) {
       console.error('Error fetching data:', error)
@@ -136,17 +137,7 @@ export default function ScoresAdmin() {
       const leaderboardId = round?.leaderboard_id
       if (!leaderboardId) return
 
-      const [participantsResult, scoresResult, allScoresResult] = await Promise.all([
-        supabase.from('participants').select('*').eq('leaderboard_id', leaderboardId).order('name'),
-        supabase.from('scores').select('participant_id, round_id, points').eq('round_id', roundId),
-        supabase.from('scores').select('participant_id, points')
-      ])
-
-      const entries = await buildEntries(
-        participantsResult.data || [],
-        scoresResult.data || [],
-        allScoresResult.data || []
-      )
+      const entries = await loadEntries(leaderboardId, round.round_type)
 
       setScoreEntries(entries)
       setLastRefresh(new Date())
@@ -184,6 +175,10 @@ export default function ScoresAdmin() {
             round_id: roundId,
             points: entry.points
           })
+          if (round?.round_type === 'divider' && validatedScore.points === 0) {
+            validationErrors.push(`${entry.participant.name}: nevar dalīt ar 0`)
+            continue
+          }
           updates.push(validatedScore)
         } catch (error) {
           if (error instanceof z.ZodError) {
@@ -212,8 +207,6 @@ export default function ScoresAdmin() {
       setSaving(false)
     }
   }
-
-  const totalPoints = scoreEntries.reduce((sum, entry) => sum + entry.points, 0)
 
   if (loading) {
     return (
@@ -246,6 +239,13 @@ export default function ScoresAdmin() {
           <h2 className="text-xl md:text-2xl font-bold text-black mb-1">
             {round.round_number}{round.name ? ` (${round.name})` : ''}
           </h2>
+          {round.round_type && round.round_type !== 'normal' && (
+            <p className="inline-block bg-red-600 text-white text-sm font-bold rounded px-2 py-1 mb-2">
+              {round.round_type === 'multiplier'
+                ? '× Reizinātāja raunds — kopsumma tiek reizināta ar ievadīto skaitli'
+                : '÷ Dalītāja raunds — kopsumma tiek dalīta ar ievadīto skaitli'}
+            </p>
+          )}
           <Link
             href={round.leaderboard_id ? `/admin/leaderboards/${round.leaderboard_id}` : '/admin'}
             className="text-red-600 hover:underline text-sm md:text-base"
@@ -360,13 +360,25 @@ export default function ScoresAdmin() {
                   >
                     {entry.points >= 0 ? '+' : '−'}
                   </button>
+                  {round.round_type && round.round_type !== 'normal' && (
+                    <span className="text-red-600 font-bold text-xl">{roundTypeSymbol(round.round_type)}</span>
+                  )}
                   <input
                     type="text"
-                    value={Math.abs(entry.points)}
+                    value={drafts[entry.participant.id!] ?? String(Math.abs(entry.points))}
                     onChange={(e) => {
-                      const val = parseInt(e.target.value) || 0
-                      updateScore(entry.participant.id!, entry.points < 0 ? -Math.abs(val) : Math.abs(val))
+                      const raw = e.target.value
+                      // Allow partial decimals like "1." or "2," while typing; block anything else
+                      if (!/^\d*([.,]\d{0,2})?$/.test(raw)) return
+                      setDrafts(prev => ({ ...prev, [entry.participant.id!]: raw }))
+                      const val = parsePoints(raw) ?? 0
+                      updateScore(entry.participant.id!, entry.points < 0 ? -val : val)
                     }}
+                    onBlur={() => setDrafts(prev => {
+                      const next = { ...prev }
+                      delete next[entry.participant.id!]
+                      return next
+                    })}
                     onFocus={(e) => e.currentTarget.select()}
                     onClick={(e) => e.currentTarget.select()}
                     onKeyDown={(e) => {
@@ -376,7 +388,7 @@ export default function ScoresAdmin() {
                       }
                     }}
                     className="w-20 border border-gray-300 rounded-lg px-3 py-2 text-center text-black focus:outline-none focus:ring-2 focus:ring-red-600 text-lg"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     placeholder="0"
                   />
                 </div>

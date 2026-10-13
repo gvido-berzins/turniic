@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { LeaderboardEntry } from '@/lib/schemas'
 import { leaderboardStyles as styles } from '@/lib/leaderboard-styles'
+import { computeTotal, roundTypeSymbol, type RoundType } from '@/lib/points'
 
 type LeaderboardOption = {
   id: string
@@ -17,7 +18,7 @@ function HomeContent() {
   const supabase = createClient()
   const searchParams = useSearchParams()
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
-  const [rounds, setRounds] = useState<Array<{id: string, name: string, round_number: number}>>([])
+  const [rounds, setRounds] = useState<Array<{id: string, name: string, round_number: number, round_type?: RoundType}>>([])
   const [loading, setLoading] = useState(true)
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date())
   const [recentlyUpdated, setRecentlyUpdated] = useState<Set<string>>(new Set())
@@ -150,7 +151,7 @@ function HomeContent() {
 
       const leaderboardData: LeaderboardEntry[] = participants.map(participant => {
         const participantScores = scores.filter(s => s.participant_id === participant.id)
-        const total_points = participantScores.reduce((sum, score) => sum + score.points, 0)
+        const total_points = computeTotal(roundsData, participantScores)
 
         const maxRoundNumber = roundsData.length > 0 ? Math.max(...roundsData.map(r => r.round_number)) : 0
         const latestRound = roundsData.find(r => r.round_number === maxRoundNumber)
@@ -163,7 +164,8 @@ function HomeContent() {
             round_id: round.id,
             round_name: round.name || `Round ${round.round_number}`,
             round_number: round.round_number,
-            points: score?.points ?? 0
+            points: score?.points ?? 0,
+            entered: score !== undefined
           }
         })
 
@@ -337,12 +339,12 @@ function HomeContent() {
                   <tr>
                     <th className={`${styles.tableHeader.cell.padding} text-center ${styles.tableHeader.cell.textColor} ${styles.tableHeader.cell.textSize} ${styles.tableHeader.cell.fontWeight} ${styles.tableHeader.cell.transform} ${styles.tableHeader.cell.tracking} ${styles.tableHeader.cell.minWidth.rank}`}>Vieta</th>
                     <th className={`${styles.tableHeader.cell.padding} text-left ${styles.tableHeader.cell.textColor} ${styles.tableHeader.cell.textSize} ${styles.tableHeader.cell.fontWeight} ${styles.tableHeader.cell.transform} ${styles.tableHeader.cell.tracking} sticky left-0 ${styles.tableHeader.background} ${styles.tableHeader.cell.minWidth.name}`}>Vārds</th>
+                    <th className={`${styles.tableHeader.cell.padding} text-center ${styles.tableHeader.cell.textColor} ${styles.tableHeader.cell.textSize} ${styles.tableHeader.cell.fontWeight} ${styles.tableHeader.cell.transform} ${styles.tableHeader.cell.tracking} ${styles.tableHeader.cell.minWidth.total}`}>Punkti</th>
                     {rounds.map((round, index) => (
                       <th key={round.id} className={`${styles.tableHeader.cell.padding} text-center ${styles.tableHeader.cell.textColor} ${styles.tableHeader.cell.textSize} ${styles.tableHeader.cell.fontWeight} ${styles.tableHeader.cell.transform} ${styles.tableHeader.cell.tracking} ${styles.tableHeader.cell.minWidth.round} ${index === 0 ? styles.roundBorder.left : ''} ${index === rounds.length - 1 ? styles.roundBorder.right : ''}`}>
-                        {round.name || round.round_number}
+                        {roundTypeSymbol(round.round_type)}{round.name || round.round_number}
                       </th>
                     ))}
-                    <th className={`${styles.tableHeader.cell.padding} text-center ${styles.tableHeader.cell.textColor} ${styles.tableHeader.cell.textSize} ${styles.tableHeader.cell.fontWeight} ${styles.tableHeader.cell.transform} ${styles.tableHeader.cell.tracking} ${styles.tableHeader.cell.minWidth.total}`}>Punkti</th>
                   </tr>
                 </thead>
                 <tbody className={styles.tableBody.divider}>
@@ -386,10 +388,15 @@ function HomeContent() {
                           {entry.name.toUpperCase()}
                         </span>
                       </td>
+                      <td className={`${styles.tableBody.cell.padding} text-center ${isDowngraded ? styles.participantName.downgraded.background : isImproved ? styles.participantName.improved.background : recentlyUpdated.has(`${entry.id}-total`) ? styles.totalPoints.updatedBackground : rowBgClass} ${styles.totalPoints.transition}`}>
+                        <span className={`${styles.totalPoints.textSize} ${styles.totalPoints.fontWeight} ${styles.totalPoints.font} ${isDowngraded ? styles.participantName.downgraded.textColor : isImproved ? styles.participantName.improved.textColor : recentlyUpdated.has(`${entry.id}-total`) ? styles.totalPoints.updatedColor : styles.totalPoints.textColor} ${highlightTextClass}`}>
+                          {entry.total_points}
+                        </span>
+                      </td>
                       {rounds.map((round, index) => {
                         const roundScore = entry.scores.find(s => s.round_id === round.id)
                         const points = roundScore?.points
-                        const hasScore = roundScore !== undefined
+                        const hasScore = roundScore?.entered ?? false
                         const isLatest = round.round_number === maxRoundNumber
                         const scoreKey = `${entry.id}-${round.id}`
                         const isRecentlyUpdated = recentlyUpdated.has(scoreKey)
@@ -417,17 +424,12 @@ function HomeContent() {
                           <td key={round.id} className={`${styles.tableBody.cell.padding} text-center ${index === 0 ? styles.roundBorder.left : ''} ${index === rounds.length - 1 ? styles.roundBorder.right : ''} ${bgClass} ${styles.score.transition}`}>
                             <div className="flex flex-col items-center gap-2">
                               <span className={textClass}>
-                                {hasScore ? points : '0'}
+                                {hasScore ? `${roundTypeSymbol(round.round_type)}${points}` : round.round_type && round.round_type !== 'normal' ? '–' : '0'}
                               </span>
                             </div>
                           </td>
                         )
                       })}
-                      <td className={`${styles.tableBody.cell.padding} text-center ${isDowngraded ? styles.participantName.downgraded.background : isImproved ? styles.participantName.improved.background : recentlyUpdated.has(`${entry.id}-total`) ? styles.totalPoints.updatedBackground : rowBgClass} ${styles.totalPoints.transition}`}>
-                        <span className={`${styles.totalPoints.textSize} ${styles.totalPoints.fontWeight} ${styles.totalPoints.font} ${isDowngraded ? styles.participantName.downgraded.textColor : isImproved ? styles.participantName.improved.textColor : recentlyUpdated.has(`${entry.id}-total`) ? styles.totalPoints.updatedColor : styles.totalPoints.textColor} ${highlightTextClass}`}>
-                          {entry.total_points}
-                        </span>
-                      </td>
                     </tr>
                     )
                   })}
