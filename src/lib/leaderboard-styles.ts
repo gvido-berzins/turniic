@@ -51,7 +51,7 @@ export const leaderboardStyles = {
       tracking: 'tracking-wider',
       minWidth: {
         rank: 'w-24',
-        name: 'w-auto',
+        name: 'w-px whitespace-nowrap',
         round: 'min-w-[100px]',
         total: 'min-w-[100px]',
       },
