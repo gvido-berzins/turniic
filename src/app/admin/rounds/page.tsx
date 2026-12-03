@@ -68,7 +68,7 @@ export default function RoundsAdmin() {
       if (editingRound) {
         const { error } = await supabase
           .from('rounds')
-          .update(validatedData)
+          .update({ name: validatedData.name, round_type: validatedData.round_type })
           .eq('id', editingRound.id)
 
         if (error) throw error
@@ -226,21 +226,6 @@ export default function RoundsAdmin() {
             )}
 
             <form onSubmit={handleSubmit}>
-              <div className="mb-4">
-                <label htmlFor="round_number" className="block text-black font-medium mb-2">
-                  Raunda numurs
-                </label>
-                <input
-                  type="number"
-                  id="round_number"
-                  value={formData.round_number}
-                  onChange={(e) => setFormData({ ...formData, round_number: parseInt(e.target.value) || 1 })}
-                  className="w-full border border-black rounded-lg px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-red-600"
-                  min="1"
-                  required
-                />
-              </div>
-
               <RoundTypePicker
                 value={formData.round_type}
                 onChange={(round_type) => setFormData({ ...formData, round_type })}
