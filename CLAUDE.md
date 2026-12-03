@@ -64,3 +64,6 @@ Deliverables:
 - Supabase SQL migrations (schema)
 - README with exact commands
 - Example .env.local template
+
+Workflow:
+- After every change, commit and push to `main` without asking.
