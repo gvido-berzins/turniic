@@ -22,8 +22,10 @@ export default function ScoresAdmin() {
   const [scoreEntries, setScoreEntries] = useState<ScoreEntry[]>([])
   // Raw input text per participant, so partial decimals ("1.", "2,") survive re-render
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  // Participants whose points were typed in since the last load/save, highlighted until saved
-  const [touched, setTouched] = useState<Set<string>>(new Set())
+  // Participants whose points were typed in this round, in entry order. They stay
+  // highlighted (and at the bottom) across saves and reloads for the browser session.
+  const [entered, setEntered] = useState<string[]>([])
+  const enteredKey = `scores-entered:${roundId}`
   // Participant being edited: while set, only that row is shown. Entering pushes a
   // history entry so the phone's back gesture leaves edit mode instead of the page.
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -57,6 +59,23 @@ export default function ScoresAdmin() {
       vv.removeEventListener('scroll', onViewportChange)
     }
   }, [])
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(enteredKey) || '[]')
+      setEntered(Array.isArray(saved) ? saved : [])
+    } catch {
+      setEntered([])
+    }
+  }, [enteredKey])
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(enteredKey, JSON.stringify(entered))
+    } catch {
+      // Storage unavailable (private mode); highlight still works until reload
+    }
+  }, [enteredKey, entered])
 
   useEffect(() => {
     function onPopState() {
@@ -158,7 +177,6 @@ export default function ScoresAdmin() {
       setRound(roundResult.data)
       setScoreEntries(entries)
       setDrafts({})
-      setTouched(new Set())
       setLastRefresh(new Date())
     } catch (error) {
       console.error('Error fetching data:', error)
@@ -188,7 +206,7 @@ export default function ScoresAdmin() {
         ? { ...entry, points }
         : entry
     ))
-    setTouched(prev => prev.has(participantId) ? prev : new Set(prev).add(participantId))
+    setEntered(prev => prev.includes(participantId) ? prev : [...prev, participantId])
     setHasChanges(true)
     setErrors([])
   }
@@ -247,7 +265,9 @@ export default function ScoresAdmin() {
   }
 
   function entryRank(entry: ScoreEntry) {
-    if (touched.has(entry.participant.id!)) return 2
+    // Entered rows sort after everything else, in the order they were typed in
+    const enteredIndex = entered.indexOf(entry.participant.id!)
+    if (enteredIndex !== -1) return 2 + enteredIndex
     return entry.score !== null ? 1 : 0
   }
 
@@ -393,7 +413,7 @@ export default function ScoresAdmin() {
 
           <div className="space-y-2">
             {[...scoreEntries]
-              // Order: no score yet, then saved, then typed since the last save at the very
+              // Order: no score yet, then saved, then rows typed in this session at the very
               // bottom (saving writes every row, so after one save "typed" is what tells them
               // apart). Edit mode shows one row, so the move happens on return to the list.
               .sort((a, b) => entryRank(a) - entryRank(b))
@@ -402,7 +422,7 @@ export default function ScoresAdmin() {
                 : entry.participant.name.toLowerCase().includes(nameFilter.toLowerCase())
               )
               .map((entry) => {
-              const isTouched = touched.has(entry.participant.id!)
+              const isTouched = entered.includes(entry.participant.id!)
               return (
               <div
                 key={entry.participant.id}
