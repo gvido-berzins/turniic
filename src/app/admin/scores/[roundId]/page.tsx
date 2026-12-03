@@ -22,8 +22,8 @@ export default function ScoresAdmin() {
   const [scoreEntries, setScoreEntries] = useState<ScoreEntry[]>([])
   // Raw input text per participant, so partial decimals ("1.", "2,") survive re-render
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  // Participants whose points were typed in this round, in entry order. They stay
-  // highlighted (and at the bottom) across saves and reloads for the browser session.
+  // Participants whose points were typed in this round. They stay highlighted
+  // across saves and reloads for the browser session.
   const [entered, setEntered] = useState<string[]>([])
   const enteredKey = `scores-entered:${roundId}`
   // Participant being edited: while set, only that row is shown. Entering pushes a
@@ -155,8 +155,9 @@ export default function ScoresAdmin() {
     // Priority sort: participants with no score for this round yet float to the
     // top, so whoever is entering points can see who still needs them. `score`
     // is null only when no row exists for this round (an explicit 0 counts as
-    // entered). A stable sort keeps the alphabetical order within each group.
-    // Rows typed into since the last save sink further, at render time (see `entryRank`).
+    // entered). A stable sort keeps the alphabetical order within each group,
+    // and because it keys off the persisted `score` (not local `points`), typing
+    // a value never reorders the list mid-entry — it re-sorts on save/refresh.
     entries.sort((a, b) => Number(a.score !== null) - Number(b.score !== null))
 
     return entries
@@ -262,13 +263,6 @@ export default function ScoresAdmin() {
     } finally {
       setSaving(false)
     }
-  }
-
-  function entryRank(entry: ScoreEntry) {
-    // Entered rows sort after everything else, in the order they were typed in
-    const enteredIndex = entered.indexOf(entry.participant.id!)
-    if (enteredIndex !== -1) return 2 + enteredIndex
-    return entry.score !== null ? 1 : 0
   }
 
   if (loading) {
@@ -412,11 +406,7 @@ export default function ScoresAdmin() {
           </div>
 
           <div className="space-y-2">
-            {[...scoreEntries]
-              // Order: no score yet, then saved, then rows typed in this session at the very
-              // bottom (saving writes every row, so after one save "typed" is what tells them
-              // apart). Edit mode shows one row, so the move happens on return to the list.
-              .sort((a, b) => entryRank(a) - entryRank(b))
+            {scoreEntries
               .filter(entry => editingId
                 ? entry.participant.id === editingId
                 : entry.participant.name.toLowerCase().includes(nameFilter.toLowerCase())
