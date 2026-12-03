@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Participant, Round, Score } from '@/lib/schemas'
-import { computeTotal, roundTypeSymbol } from '@/lib/points'
+import { compareRounds, computeTotal, roundTypeSymbol } from '@/lib/points'
 
 type ParticipantWithScores = {
   participant: Participant
@@ -65,8 +65,8 @@ export default function ParticipantDetail() {
           round: (score.rounds as any) as Round
         })) || []
 
-        // Sort by round_number
-        scoresWithRounds.sort((a, b) => (a.round.round_number ?? 0) - (b.round.round_number ?? 0))
+        // Sort by round creation order
+        scoresWithRounds.sort((a, b) => compareRounds(a.round, b.round))
       }
 
       const totalPoints = computeTotal(scoresWithRounds.map(score => score.round), scoresWithRounds)

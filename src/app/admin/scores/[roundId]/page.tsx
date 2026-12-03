@@ -126,7 +126,7 @@ export default function ScoresAdmin() {
   async function loadEntries(leaderboardId: string, roundType: RoundType | undefined): Promise<ScoreEntry[]> {
     const [participantsResult, roundsResult] = await Promise.all([
       supabase.from('participants').select('*').eq('leaderboard_id', leaderboardId).order('name'),
-      supabase.from('rounds').select('id, round_number, round_type').eq('leaderboard_id', leaderboardId)
+      supabase.from('rounds').select('id, round_number, round_type, created_at').eq('leaderboard_id', leaderboardId)
     ])
     const participants: Participant[] = participantsResult.data || []
     const leaderboardRounds = roundsResult.data || []

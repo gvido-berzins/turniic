@@ -36,7 +36,7 @@ export default function LeaderboardDetail() {
     try {
       const [lbResult, roundsResult] = await Promise.all([
         supabase.from('leaderboards').select('*').eq('id', leaderboardId).single(),
-        supabase.from('rounds').select('*').eq('leaderboard_id', leaderboardId).order('round_number', { ascending: false }),
+        supabase.from('rounds').select('*').eq('leaderboard_id', leaderboardId).order('created_at', { ascending: false }),
       ])
 
       if (lbResult.data) {

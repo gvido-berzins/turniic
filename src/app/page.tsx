@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { LeaderboardEntry } from '@/lib/schemas'
 import { leaderboardStyles as styles } from '@/lib/leaderboard-styles'
-import { computeTotal, roundTypeSymbol, type RoundType } from '@/lib/points'
+import { compareRounds, computeTotal, roundTypeSymbol, type RoundType } from '@/lib/points'
 
 type LeaderboardOption = {
   id: string
@@ -124,9 +124,10 @@ function HomeContent() {
         .from('rounds')
         .select('*')
         .eq('leaderboard_id', currentLeaderboardId)
-        .order('round_number')
+        .order('created_at')
 
       if (!participants || !roundsData) return
+      roundsData.sort(compareRounds)
 
       // Get round IDs for this leaderboard
       const roundIds = roundsData.map(r => r.id)
@@ -153,8 +154,7 @@ function HomeContent() {
         const participantScores = scores.filter(s => s.participant_id === participant.id)
         const total_points = computeTotal(roundsData, participantScores)
 
-        const maxRoundNumber = roundsData.length > 0 ? Math.max(...roundsData.map(r => r.round_number)) : 0
-        const latestRound = roundsData.find(r => r.round_number === maxRoundNumber)
+        const latestRound = roundsData[roundsData.length - 1]
         const latestRoundScore = participantScores.find(s => s.round_id === latestRound?.id)
         const latest_round_points = latestRoundScore?.points ?? null
 
@@ -284,7 +284,7 @@ function HomeContent() {
     )
   }
 
-  const maxRoundNumber = rounds.length > 0 ? Math.max(...rounds.map(r => r.round_number)) : 0
+  const latestRoundId = rounds.length > 0 ? rounds[rounds.length - 1].id : null
 
   return (
     <div className={`h-screen ${styles.page.background} flex flex-col ${styles.page.padding} overflow-hidden`}>
@@ -391,7 +391,7 @@ function HomeContent() {
                         const roundScore = entry.scores.find(s => s.round_id === round.id)
                         const points = roundScore?.points
                         const hasScore = roundScore?.entered ?? false
-                        const isLatest = round.round_number === maxRoundNumber
+                        const isLatest = round.id === latestRoundId
                         const scoreKey = `${entry.id}-${round.id}`
                         const isRecentlyUpdated = recentlyUpdated.has(scoreKey)
 

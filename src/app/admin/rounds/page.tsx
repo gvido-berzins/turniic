@@ -27,7 +27,7 @@ export default function RoundsAdmin() {
       const { data } = await supabase
         .from('rounds')
         .select('*')
-        .order('round_number', { ascending: false })
+        .order('created_at', { ascending: false })
 
       if (data) {
         setRounds(data)

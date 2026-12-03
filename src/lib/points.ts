@@ -18,9 +18,19 @@ export function parsePoints(input: string): number | null {
 
 export type RoundType = 'normal' | 'multiplier' | 'divider'
 
-type RoundLike = { id?: string; round_number: number; round_type?: RoundType | null }
+type RoundLike = { id?: string; round_number: number; round_type?: RoundType | null; created_at?: string | null }
 
-// Applies rounds in round_number order: normal rounds add to the running
+// Rounds are ordered by when they were created, not by the editable
+// round_number: a typed number (or a reused one, e.g. two rounds numbered 1)
+// must not reorder the leaderboard columns. round_number only breaks ties.
+export function compareRounds(a: RoundLike, b: RoundLike): number {
+  const at = a.created_at ? Date.parse(a.created_at) : NaN
+  const bt = b.created_at ? Date.parse(b.created_at) : NaN
+  if (!Number.isNaN(at) && !Number.isNaN(bt) && at !== bt) return at - bt
+  return a.round_number - b.round_number
+}
+
+// Applies rounds in creation order: normal rounds add to the running
 // total, multiplier/divider rounds scale it by the points scored that round.
 // A participant with no score in a round is unaffected by it, so a missing
 // entry in a multiplier round doesn't wipe their total to 0.
@@ -30,7 +40,7 @@ export function computeTotal(
 ): number {
   const pointsByRound = new Map(scores.map(s => [s.round_id, s.points]))
   let total = 0
-  for (const round of [...rounds].sort((a, b) => a.round_number - b.round_number)) {
+  for (const round of [...rounds].sort(compareRounds)) {
     const points = pointsByRound.get(round.id!)
     if (points === undefined) continue
     if (round.round_type === 'multiplier') total *= points
