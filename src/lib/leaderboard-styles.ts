@@ -52,8 +52,8 @@ export const leaderboardStyles = {
       minWidth: {
         rank: 'w-24',
         name: 'w-px whitespace-nowrap',
-        round: 'min-w-[100px]',
-        total: 'min-w-[100px]',
+        round: 'w-auto',
+        total: 'w-[180px] min-w-[180px] max-w-[180px]',
       },
     },
     roundBorder: 'border-gray-400',
