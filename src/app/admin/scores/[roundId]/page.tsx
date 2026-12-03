@@ -22,6 +22,13 @@ export default function ScoresAdmin() {
   const [scoreEntries, setScoreEntries] = useState<ScoreEntry[]>([])
   // Raw input text per participant, so partial decimals ("1.", "2,") survive re-render
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  // Participants whose points were typed in since the last load/save, highlighted until saved
+  const [touched, setTouched] = useState<Set<string>>(new Set())
+  // Participant being edited: while set, only that row is shown. Entering pushes a
+  // history entry so the phone's back gesture leaves edit mode instead of the page.
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const listScrollY = useRef(0)
+  const editHistoryPushed = useRef(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
@@ -50,6 +57,35 @@ export default function ScoresAdmin() {
       vv.removeEventListener('scroll', onViewportChange)
     }
   }, [])
+
+  useEffect(() => {
+    function onPopState() {
+      editHistoryPushed.current = false
+      setEditingId(null)
+      // Back gesture leaves the input focused; drop focus so the keyboard closes with the edit view
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      // Wait for the full list to render (and the keyboard to settle) before restoring
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, listScrollY.current)))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  function enterEditMode(participantId: string) {
+    if (editingId === participantId) return
+    if (!editingId) listScrollY.current = window.scrollY
+    setEditingId(participantId)
+    if (!editHistoryPushed.current) {
+      window.history.pushState({ scoreEdit: true }, '')
+      editHistoryPushed.current = true
+    }
+    requestAnimationFrame(() => window.scrollTo(0, 0))
+  }
+
+  function exitEditMode() {
+    // popstate does the actual exit, so back button and keyboard close behave the same
+    if (editHistoryPushed.current) window.history.back()
+  }
 
   useEffect(() => {
     if (roundId) {
@@ -123,6 +159,7 @@ export default function ScoresAdmin() {
       setRound(roundResult.data)
       setScoreEntries(entries)
       setDrafts({})
+      setTouched(new Set())
       setLastRefresh(new Date())
     } catch (error) {
       console.error('Error fetching data:', error)
@@ -152,6 +189,7 @@ export default function ScoresAdmin() {
         ? { ...entry, points }
         : entry
     ))
+    setTouched(prev => prev.has(participantId) ? prev : new Set(prev).add(participantId))
     setHasChanges(true)
     setErrors([])
   }
@@ -200,6 +238,7 @@ export default function ScoresAdmin() {
 
       await fetchData()
       setHasChanges(false)
+      ;(document.activeElement as HTMLElement | null)?.blur()
     } catch (error) {
       console.error('Error saving scores:', error)
       setErrors(['Failed to save scores'])
@@ -234,7 +273,17 @@ export default function ScoresAdmin() {
 
   return (
     <div className="p-4 pb-24 md:p-8 md:pb-24 min-h-screen bg-gray-50">
-      <div className="mb-6">
+      {editingId && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={exitEditMode}
+          className="mb-4 text-red-600 text-lg font-medium py-2"
+        >
+          ← Atpakaļ uz sarakstu
+        </button>
+      )}
+      <div className={`mb-6 ${editingId ? 'hidden' : ''}`}>
         <div>
           <h2 className="text-xl md:text-2xl font-bold text-black mb-1">
             {round.round_number}{round.name ? ` (${round.name})` : ''}
@@ -262,6 +311,8 @@ export default function ScoresAdmin() {
         style={{ bottom: `${keyboardOffset}px` }}
       >
         <button
+          // Keep the score input focused so tapping save doesn't drop the keyboard mid-tap
+          onPointerDown={(e) => e.preventDefault()}
           onClick={saveScores}
           disabled={!hasChanges || saving}
           className="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-lg"
@@ -280,7 +331,7 @@ export default function ScoresAdmin() {
         </div>
       )}
 
-      {hasChanges && (
+      {hasChanges && !editingId && (
         <div className="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded mb-4">
           You have unsaved changes. Click "Save All Scores" to save your changes.
         </div>
@@ -299,7 +350,7 @@ export default function ScoresAdmin() {
       ) : (
         <div>
           {/* Search Filter */}
-          <div className="mb-4">
+          <div className={`mb-4 ${editingId ? 'hidden' : ''}`}>
             <div className="relative max-w-md">
               <input
                 type="text"
@@ -338,11 +389,19 @@ export default function ScoresAdmin() {
 
           <div className="space-y-2">
             {scoreEntries
-              .filter(entry => 
-                entry.participant.name.toLowerCase().includes(nameFilter.toLowerCase())
+              .filter(entry => editingId
+                ? entry.participant.id === editingId
+                : entry.participant.name.toLowerCase().includes(nameFilter.toLowerCase())
               )
-              .map((entry) => (
-              <div key={entry.participant.id} className="bg-white rounded-lg p-4 flex items-center justify-between hover:bg-gray-100 transition-colors shadow-sm">
+              .map((entry) => {
+              const isTouched = touched.has(entry.participant.id!)
+              return (
+              <div
+                key={entry.participant.id}
+                className={`rounded-lg p-4 flex items-center justify-between transition-colors shadow-sm border-l-8 ${
+                  isTouched ? 'bg-green-100 border-green-600' : 'bg-white border-transparent hover:bg-gray-100'
+                }`}
+              >
                 <div className="flex items-center gap-4">
                   <span className="text-black font-medium text-lg">
                     {entry.participant.name}
@@ -354,6 +413,8 @@ export default function ScoresAdmin() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    // preventDefault keeps focus in the score input, so the keyboard stays open
+                    onPointerDown={(e) => e.preventDefault()}
                     onClick={() => updateScore(entry.participant.id!, entry.points * -1)}
                     className="w-10 h-10 border border-gray-300 rounded-lg text-black hover:bg-gray-100 transition-colors flex items-center justify-center font-bold text-lg"
                     title="Toggle positive/negative"
@@ -374,12 +435,18 @@ export default function ScoresAdmin() {
                       const val = parsePoints(raw) ?? 0
                       updateScore(entry.participant.id!, entry.points < 0 ? -val : val)
                     }}
-                    onBlur={() => setDrafts(prev => {
-                      const next = { ...prev }
-                      delete next[entry.participant.id!]
-                      return next
-                    })}
-                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={() => {
+                      setDrafts(prev => {
+                        const next = { ...prev }
+                        delete next[entry.participant.id!]
+                        return next
+                      })
+                      exitEditMode()
+                    }}
+                    onFocus={(e) => {
+                      e.currentTarget.select()
+                      enterEditMode(entry.participant.id!)
+                    }}
                     onClick={(e) => e.currentTarget.select()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -387,13 +454,16 @@ export default function ScoresAdmin() {
                         saveScores()
                       }
                     }}
-                    className="w-20 border border-gray-300 rounded-lg px-3 py-2 text-center text-black focus:outline-none focus:ring-2 focus:ring-red-600 text-lg"
+                    className={`w-20 border rounded-lg px-3 py-2 text-center text-black focus:outline-none focus:ring-2 focus:ring-red-600 text-lg ${
+                      isTouched ? 'border-green-600 bg-white font-bold' : 'border-gray-300'
+                    }`}
                     inputMode="decimal"
                     placeholder="0"
                   />
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
