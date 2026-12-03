@@ -18,7 +18,7 @@ export const leaderboardStyles = {
       rotation: '-rotate-1',
     },
     text: {
-      size: 'text-xl md:text-2xl whitespace-nowrap',
+      size: 'text-4xl whitespace-nowrap',
       font: 'font-mono',
       weight: 'font-bold',
       color: 'text-gray-900',
@@ -174,7 +174,7 @@ export const leaderboardStyles = {
   
   bottomImage: {
     margin: 'mt-4',
-    height: 'h-10 md:h-12',
+    height: 'h-12',
     opacity: 'opacity-80',
   },
   

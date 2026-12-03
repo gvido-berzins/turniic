@@ -303,28 +303,22 @@ function HomeContent() {
       )}
 
       <div className="w-full mx-auto flex-1 flex flex-col min-h-0">
-        <div className="flex items-center justify-center gap-0 mb-3 flex-shrink-0">
-          {[...Array(23)].map((_, i) => (
-            <img
-              key={`left-${i}`}
-              src="/assets/cards_bottom.png"
-              alt={`Cards Left ${i + 1}`}
-              className={`max-w-full ${styles.bottomImage.height} object-contain ${styles.bottomImage.opacity}`}
-            />
-          ))}
+        <div className="flex items-center gap-0 mb-3 flex-shrink-0 -mx-4 md:-mx-8">
+          <div
+            aria-hidden="true"
+            className={`flex-1 ${styles.bottomImage.height} ${styles.bottomImage.opacity} bg-repeat-x bg-right bg-[length:auto_100%]`}
+            style={{ backgroundImage: 'url(/assets/cards_bottom.png)' }}
+          />
           <div className={`inline-block flex-shrink-0 ${styles.title.container.background} ${styles.title.container.padding} ${styles.title.container.borderRadius} ${styles.title.container.shadow} transform ${styles.title.container.rotation}`}>
             <h1 className={`${styles.title.text.size} ${styles.title.text.font} ${styles.title.text.tracking} ${styles.title.text.weight} ${styles.title.text.color} ${styles.title.text.transform}`}>
               {selectedLeaderboard?.name || 'TURNIIC'}
             </h1>
           </div>
-          {[...Array(23)].map((_, i) => (
-            <img
-              key={`right-${i}`}
-              src="/assets/cards_bottom.png"
-              alt={`Cards Right ${i + 1}`}
-              className={`max-w-full ${styles.bottomImage.height} object-contain ${styles.bottomImage.opacity}`}
-            />
-          ))}
+          <div
+            aria-hidden="true"
+            className={`flex-1 ${styles.bottomImage.height} ${styles.bottomImage.opacity} bg-repeat-x bg-left bg-[length:auto_100%]`}
+            style={{ backgroundImage: 'url(/assets/cards_bottom.png)' }}
+          />
         </div>
 
         {leaderboard.length === 0 ? (
