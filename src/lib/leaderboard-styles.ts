@@ -12,13 +12,13 @@ export const leaderboardStyles = {
   title: {
     container: {
       background: 'bg-gray-200',
-      padding: 'px-6 py-3',
+      padding: 'px-4 py-1',
       borderRadius: 'rounded-sm',
       shadow: 'shadow-lg',
       rotation: '-rotate-1',
     },
     text: {
-      size: 'text-4xl md:text-4xl',
+      size: 'text-xl md:text-2xl whitespace-nowrap',
       font: 'font-mono',
       weight: 'font-bold',
       color: 'text-gray-900',
@@ -174,7 +174,7 @@ export const leaderboardStyles = {
   
   bottomImage: {
     margin: 'mt-4',
-    height: 'h-16 md:h-20',
+    height: 'h-10 md:h-12',
     opacity: 'opacity-80',
   },
   

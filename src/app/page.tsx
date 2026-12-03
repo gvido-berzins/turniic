@@ -312,7 +312,7 @@ function HomeContent() {
               className={`max-w-full ${styles.bottomImage.height} object-contain ${styles.bottomImage.opacity}`}
             />
           ))}
-          <div className={`inline-block ${styles.title.container.background} ${styles.title.container.padding} ${styles.title.container.borderRadius} ${styles.title.container.shadow} transform ${styles.title.container.rotation}`}>
+          <div className={`inline-block flex-shrink-0 ${styles.title.container.background} ${styles.title.container.padding} ${styles.title.container.borderRadius} ${styles.title.container.shadow} transform ${styles.title.container.rotation}`}>
             <h1 className={`${styles.title.text.size} ${styles.title.text.font} ${styles.title.text.tracking} ${styles.title.text.weight} ${styles.title.text.color} ${styles.title.text.transform}`}>
               {selectedLeaderboard?.name || 'TURNIIC'}
             </h1>
