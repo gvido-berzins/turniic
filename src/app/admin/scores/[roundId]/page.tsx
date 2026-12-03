@@ -35,6 +35,10 @@ export default function ScoresAdmin() {
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [hasChanges, setHasChanges] = useState(false)
+  // Read by the silent refresh after its fetch resolves: a refresh that started
+  // before the user typed must not overwrite the typed (unsaved) values, or the
+  // input keeps showing the draft while Save writes the stale DB value back.
+  const hasChangesRef = useRef(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date())
   const [nameFilter, setNameFilter] = useState('')
@@ -194,6 +198,9 @@ export default function ScoresAdmin() {
 
       const entries = await loadEntries(leaderboardId, round.round_type)
 
+      // Skip if the user started editing while the fetch was in flight
+      if (hasChangesRef.current || document.activeElement instanceof HTMLInputElement) return
+
       setScoreEntries(entries)
       setLastRefresh(new Date())
     } catch (error) {
@@ -208,6 +215,7 @@ export default function ScoresAdmin() {
         : entry
     ))
     setEntered(prev => prev.includes(participantId) ? prev : [...prev, participantId])
+    hasChangesRef.current = true
     setHasChanges(true)
     setErrors([])
   }
@@ -254,6 +262,7 @@ export default function ScoresAdmin() {
 
       if (error) throw error
 
+      hasChangesRef.current = false
       await fetchData()
       setHasChanges(false)
       ;(document.activeElement as HTMLElement | null)?.blur()
